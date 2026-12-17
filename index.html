@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cassa della sera</title>
+<meta name="description" content="Una pagina semplice per registrare ogni sera la cassa di un negozio: contanti entrati, totale POS, pagamenti in contanti ai fornitori e contanti rimasti. Pulsanti e numeri molto grandi, pensata per il telefono. Contiene anche un riepilogo settimanale e mensile con totali per fornitore e controllo della cassa.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0040c8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cassa">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111111);--ink:light-dark(#000000,#ffffff);--soft:light-dark(#f1f1ee,#232323);--line:light-dark(#000000,#e6e6e6);--acc:light-dark(#0040c8,#8fb4ff);--accInk:light-dark(#ffffff,#000000);--ok:light-dark(#0b6b2a,#7fe0a0);--bad:light-dark(#b00020,#ff8a96);--sub:light-dark(#3a3a3a,#c8c8c8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 16px 60px}
+h1{font-size:34px;line-height:1.1;margin:8px 0 4px}
+h2{font-size:26px;margin:0 0 10px;line-height:1.15}
+.day{display:flex;align-items:center;gap:8px;margin:6px 0 18px}
+.day b{flex:1;font-size:24px}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:14px}
+button:focus-visible,input:focus-visible{outline:4px solid var(--acc);outline-offset:3px}
+.arrow{width:56px;height:56px;border:3px solid var(--line);background:var(--bg);font-size:26px;font-weight:700}
+section.box{border:3px solid var(--line);border-radius:18px;padding:16px;margin:0 0 18px}
+.num{display:flex;align-items:center;gap:10px}
+.num input{flex:1;width:100%;font-family:inherit;font-size:38px;font-weight:700;line-height:1;padding:14px 16px;border:3px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);text-align:right}
+.num span{font-size:34px;font-weight:700}
+.hint{font-size:18px;color:var(--sub);margin:8px 0 0}
+.who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.who button{min-height:76px;font-size:30px;font-weight:700;border:3px solid var(--line);background:var(--soft)}
+.who button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+#payForm{margin-top:14px;display:none}
+#payForm.on{display:block}
+.big{width:100%;min-height:72px;font-size:28px;font-weight:700;border:0;background:var(--acc);color:var(--accInk);margin-top:12px}
+.ghost{width:100%;min-height:60px;font-size:22px;border:3px solid var(--line);background:var(--bg);margin-top:10px}
+ul.pays{list-style:none;padding:0;margin:14px 0 0}
+ul.pays li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:2px solid var(--soft);font-size:26px}
+ul.pays li b{flex:1}
+ul.pays li button{width:56px;height:56px;border:3px solid var(--bad);color:var(--bad);background:var(--bg);font-size:24px;font-weight:700}
+.tot{font-size:24px;font-weight:700;margin-top:8px}
+#check{font-size:22px;padding:14px;border-radius:14px;margin:0 0 18px;display:none}
+#check.on{display:block}
+#check.ok{background:light-dark(#e3f5e8,#10301b);color:var(--ok)}
+#check.warn{background:light-dark(#fde7ea,#3a1218);color:var(--bad)}
+#save{min-height:90px;font-size:34px}
+#status{font-size:24px;font-weight:700;text-align:center;min-height:36px;margin:14px 0}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+.closed{display:flex;align-items:center;gap:14px;font-size:22px;margin:0 0 18px}
+.closed input{width:36px;height:36px}
+footer{margin-top:40px;text-align:center}
+footer a{color:var(--acc);font-size:18px}
+/* riepilogo */
+#rep{display:none}
+body.rep #rep{display:block}body.rep #entry{display:none}
+.navrow{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.navrow b{flex:1;text-align:center;font-size:20px}
+.navrow button{width:48px;height:48px;border:2px solid var(--line);background:var(--bg);font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.k{background:var(--soft);border-radius:12px;padding:10px 12px}
+.k small{display:block;font-size:15px;color:var(--sub)}
+.k b{font-size:24px}
+.bars{margin-top:12px}
+.bar{display:grid;grid-template-columns:4.5em minmax(0,1fr) 5.5em;align-items:center;gap:8px;font-size:17px;margin:6px 0}
+.bar i{display:block;height:18px;background:var(--acc);border-radius:4px}
+.bar span:last-child{text-align:right;font-weight:700}
+.miss{font-size:16px;color:var(--bad);margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--soft);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.neg{color:var(--bad);font-weight:700}
+@media (prefers-reduced-motion:no-preference){button{transition:transform .08s}button:active{transform:scale(.97)}}
+</style>
+</head>
+<body>
+<main>
+<div id="entry">
+  <h1>Cassa della sera</h1>
+  <div class="day">
+    <button class="arrow" id="prev" aria-label="Giorno prima">◀</button>
+    <b id="dayLabel">Oggi</b>
+    <button class="arrow" id="next" aria-label="Giorno dopo">▶</button>
+  </div>
+
+  <label class="closed"><input type="checkbox" id="chiuso"> Oggi il negozio era chiuso</label>
+
+  <div id="fields">
+  <section class="box">
+    <h2>1. Contanti entrati dai clienti</h2>
+    <div class="num"><input id="cin" inputmode="decimal" autocomplete="off" placeholder="0"><span>€</span></div>
+  </section>
+
+  <section class="box">
+    <h2>2. Totale POS (carte)</h2>
+    <div class="num"><input id="pos" inputmode="decimal" autocomplete="off" placeholder="0"><span>€</span></div>
+    <p class="hint">Il numero sullo scontrino di chiusura del POS.</p>
+  </section>
+
+  <section class="box">
+    <h2>3. Contanti dati ai fornitori</h2>
+    <div class="who" id="who">
+      <button data-w="G." aria-pressed="false">G.</button>
+      <button data-w="M.R." aria-pressed="false">M.R.</button>
+      <button data-w="M." aria-pressed="false">M.</button>
+      <button data-w="Altro" aria-pressed="false">Altro</button>
+    </div>
+    <div id="payForm">
+      <p class="hint" id="payWho" style="font-size:22px;color:var(--ink)"></p>
+      <div class="num"><input id="payAmt" inputmode="decimal" autocomplete="off" placeholder="0"><span>€</span></div>
+      <div id="noteWrap" style="display:none;margin-top:10px"><input id="payNote" autocomplete="off" placeholder="Per cosa? (facoltativo)" style="width:100%;font-family:inherit;font-size:22px;padding:12px;border:3px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink)"></div>
+      <button class="big" id="payAdd">Aggiungi pagamento</button>
+    </div>
+    <ul class="pays" id="pays"></ul>
+    <div class="tot" id="payTot"></div>
+    <p class="hint">Nessun pagamento oggi? Lascia vuoto.</p>
+  </section>
+
+  <section class="box">
+    <h2>4. Contanti rimasti in cassa</h2>
+    <div class="num"><input id="cend" inputmode="decimal" autocomplete="off" placeholder="0"><span>€</span></div>
+    <p class="hint">Conta tutti i soldi nel cassetto stasera.</p>
+  </section>
+  </div>
+
+  <div id="check" role="status"></div>
+  <button class="big" id="save">SALVA</button>
+  <div id="status" role="status"></div>
+  <button class="ghost" id="send" style="min-height:72px;font-size:26px;font-weight:700">📤 Invia i dati a Jonathan</button>
+  <p class="hint" id="lastSend" style="text-align:center"></p>
+  <footer><a href="#riepilogo">Riepilogo per Jonathan</a></footer>
+</div>
+
+<div id="rep">
+  <p><a href="#" style="color:var(--acc);font-size:18px">◀ Torna alla cassa</a></p>
+  <h1 style="font-size:30px">Riepilogo cassa</h1>
+  <p class="hint" style="margin-top:0">Solo dati presenti su questo telefono. Settimana da lunedì a domenica.</p>
+  <section class="box">
+    <h2 style="font-size:22px">Carica i dati ricevuti</h2>
+    <p class="hint" style="margin-top:0">Scegli il file «cassa-…json» arrivato su WhatsApp. I giorni si aggiungono a quelli già presenti; per lo stesso giorno vale il salvataggio più recente.</p>
+    <input type="file" id="imp" accept=".json,application/json" style="font-size:16px;margin-top:8px">
+    <p class="hint" id="impMsg"></p>
+    <button class="ghost" id="send2" style="font-size:18px">Salva una copia di backup</button>
+  </section>
+  <section class="box" id="wk"></section>
+  <section class="box" id="mo"></section>
+  <section class="box"><h2 style="font-size:22px">Giorni del mese</h2><div class="scroll"><table id="tbl"></table></div></section>
+  <p class="hint">Differenza cassa = contanti contati − (cassa della sera prima + contanti entrati − pagamenti in contanti). Negativa: mancano soldi o un pagamento non è stato scritto.</p>
+</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const WHO=["G.","M.R.","M.","Altro"];
+const pad=n=>String(n).padStart(2,"0");
+const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const fromKey=k=>{const[a,b,c]=k.split("-").map(Number);return new Date(a,b-1,c)};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const eur=n=>(Math.round(n*100)/100).toLocaleString("it-IT",{minimumFractionDigits:0,maximumFractionDigits:2})+" €";
+const parse=s=>{s=String(s??"").trim().replace(/\s|€/g,"");if(!s)return null;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");const n=Number(s);return isFinite(n)&&n>=0?n:NaN};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const GIORNI=["domenica","lunedì","martedì","mercoledì","giovedì","venerdì","sabato"];
+const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const nice=d=>GIORNI[d.getDay()]+" "+d.getDate()+" "+MESI[d.getMonth()];
+
+let days={}, cur=key(new Date()), pays=[], sel=null, dirty=false;
+const LS="cassaGiorni-v1", LSEND="cassaUltimoInvio";
+function load(){try{days=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){days={}}}
+function store(){try{localStorage.setItem(LS,JSON.stringify(days));return true}catch(e){return false}}
+function all(){return days}
+load();
+try{navigator.storage?.persist?.()}catch(e){}
+
+/* ---------- inserimento ---------- */
+function prevCash(k){
+  const o=all();const ks=Object.keys(o).filter(x=>x<k&&typeof o[x].cassaFine==="number").sort();
+  return ks.length?{k:ks[ks.length-1],v:o[ks[ks.length-1]].cassaFine}:null;
+}
+function showDay(){
+  const d=fromKey(cur), t=key(new Date());
+  $("dayLabel").textContent=(cur===t?"Oggi, ":cur===key(addDays(new Date(),-1))?"Ieri, ":"")+nice(d);
+  $("next").disabled=cur>=t;$("next").style.opacity=cur>=t?.3:1;
+  const r=all()[cur];
+  $("cin").value=r&&r.contantiEntrati!=null?String(r.contantiEntrati).replace(".",","):"";
+  $("pos").value=r&&r.pos!=null?String(r.pos).replace(".",","):"";
+  $("cend").value=r&&r.cassaFine!=null?String(r.cassaFine).replace(".",","):"";
+  $("chiuso").checked=!!(r&&r.chiuso);
+  pays=r&&Array.isArray(r.uscite)?r.uscite.map(x=>({...x})):[];
+  closeForm();drawPays();toggleClosed();check();
+  $("status").textContent=r?"Questo giorno è già stato salvato. Puoi correggerlo.":"";
+  $("status").className="";dirty=false;
+}
+function toggleClosed(){$("fields").style.display=$("chiuso").checked?"none":"block"}
+function drawPays(){
+  $("pays").innerHTML=pays.map((p,i)=>`<li><b>${esc(p.chi)}${p.nota?" – "+esc(p.nota):""}</b><span>${eur(p.importo)}</span><button data-i="${i}" aria-label="Togli">✕</button></li>`).join("");
+  const s=pays.reduce((a,p)=>a+p.importo,0);
+  $("payTot").textContent=pays.length?"Totale pagato: "+eur(s):"";
+}
+function closeForm(){sel=null;$("payForm").classList.remove("on");document.querySelectorAll("#who button").forEach(b=>b.setAttribute("aria-pressed","false"))}
+$("who").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(sel===b.dataset.w){closeForm();return}
+  sel=b.dataset.w;document.querySelectorAll("#who button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
+  $("payWho").textContent="Quanto hai dato a "+sel+"?";
+  $("noteWrap").style.display=sel==="Altro"?"block":"none";
+  $("payAmt").value="";$("payNote").value="";$("payForm").classList.add("on");$("payAmt").focus();
+});
+$("payAdd").addEventListener("click",()=>{
+  const n=parse($("payAmt").value);
+  if(!n){$("payWho").textContent="Scrivi l'importo dato a "+sel;$("payAmt").focus();return}
+  const p={chi:sel,importo:n};const nt=$("payNote").value.trim();if(sel==="Altro"&&nt)p.nota=nt.slice(0,60);
+  pays.push(p);closeForm();drawPays();check();dirty=true;
+});
+$("payAmt").addEventListener("keydown",e=>{if(e.key==="Enter")$("payAdd").click()});
+$("pays").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;pays.splice(+b.dataset.i,1);drawPays();check();dirty=true});
+$("chiuso").addEventListener("change",()=>{toggleClosed();check();dirty=true});
+for(const id of["cin","pos","cend"])$(id).addEventListener("input",()=>{check();dirty=true});
+
+function check(){
+  const c=$("check");c.className="";c.textContent="";
+  if($("chiuso").checked)return;
+  const cin=parse($("cin").value),cend=parse($("cend").value);
+  if(cin==null||cend==null||isNaN(cin)||isNaN(cend))return;
+  const p=prevCash(cur);if(!p)return;
+  const out=pays.reduce((a,x)=>a+x.importo,0);
+  const exp=Math.round((p.v+cin-out)*100)/100;const diff=Math.round((cend-exp)*100)/100;
+  c.classList.add("on");
+  if(Math.abs(diff)<0.5){c.classList.add("ok");c.textContent="✓ La cassa torna."}
+  else{c.classList.add("warn");c.textContent="Controlla: in cassa dovrebbero esserci "+eur(exp)+". Hai scritto "+eur(cend)+" ("+(diff<0?"mancano ":"ci sono in più ")+eur(Math.abs(diff))+"). Puoi salvare lo stesso."}
+}
+
+$("prev").addEventListener("click",()=>{cur=key(addDays(fromKey(cur),-1));showDay()});
+$("next").addEventListener("click",()=>{if(cur<key(new Date())){cur=key(addDays(fromKey(cur),1));showDay()}});
+
+$("save").addEventListener("click",async()=>{
+  const st=$("status");st.className="";
+  let rec;
+  if($("chiuso").checked){rec={data:cur,chiuso:true,uscite:[]}}
+  else{
+    const cin=parse($("cin").value),pos=parse($("pos").value),cend=parse($("cend").value);
+    const miss=[];if(cin==null||isNaN(cin))miss.push("1");if(pos==null||isNaN(pos))miss.push("2");if(cend==null||isNaN(cend))miss.push("4");
+    if(miss.length){st.className="bad";st.textContent="Manca il numero "+miss.join(" e ")+". Se è zero scrivi 0.";return}
+    if(sel&&parse($("payAmt").value)){st.className="bad";st.textContent="Hai un pagamento non aggiunto: premi «Aggiungi pagamento».";return}
+    rec={data:cur,chiuso:false,contantiEntrati:cin,pos,uscite:pays,cassaFine:cend};
+  }
+  rec.salvatoIl=new Date().toISOString();
+  days[cur]=rec;
+  if(store()){st.className="ok";st.textContent="✓ Salvato. Grazie!"}
+  else{st.className="bad";st.textContent="Non riesco a salvare sul telefono. Chiama Jonathan."}
+  dirty=false;renderRep();
+});
+
+/* ---------- invio e backup ---------- */
+function fileDati(){
+  const oggi=key(new Date());
+  const body=JSON.stringify({app:"cassa-della-sera",versione:1,esportatoIl:new Date().toISOString(),giorni:days},null,1);
+  return new File([body],"cassa-"+oggi+".json",{type:"application/json"});
+}
+function riassunto(){
+  const r=days[cur];if(!r||r.chiuso)return "Cassa della sera";
+  const out=(r.uscite||[]).reduce((a,u)=>a+u.importo,0);
+  return "Cassa "+fromKey(cur).getDate()+"/"+(fromKey(cur).getMonth()+1)+": contanti "+eur(r.contantiEntrati)+", POS "+eur(r.pos)+", pagato "+eur(out)+", in cassa "+eur(r.cassaFine);
+}
+async function invia(msgEl){
+  const f=fileDati();
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[f]})){
+      await navigator.share({files:[f],title:"Cassa della sera",text:riassunto()});
+      try{localStorage.setItem(LSEND,new Date().toISOString())}catch(e){}
+      showLast();return;
+    }
+  }catch(e){if(e&&e.name==="AbortError")return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  msgEl.textContent="File salvato nei Download: "+f.name;
+  try{localStorage.setItem(LSEND,new Date().toISOString())}catch(e){}
+}
+function showLast(){
+  let t=null;try{t=localStorage.getItem(LSEND)}catch(e){}
+  $("lastSend").textContent=t?"Ultimo invio: "+nice(new Date(t)):"Dati mai inviati a Jonathan.";
+}
+$("send").addEventListener("click",()=>invia($("lastSend")));
+$("send2").addEventListener("click",()=>invia($("impMsg")));
+$("imp").addEventListener("change",async e=>{
+  const f=e.target.files[0];if(!f)return;const m=$("impMsg");
+  try{
+    const o=JSON.parse(await f.text());
+    if(!o||o.app!=="cassa-della-sera"||typeof o.giorni!=="object")throw 0;
+    let n=0;
+    for(const[k,v]of Object.entries(o.giorni)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!v||typeof v!=="object")continue;
+      const old=days[k];
+      if(!old||String(v.salvatoIl||"")>String(old.salvatoIl||"")){days[k]=v;n++}
+    }
+    store();m.textContent="✓ Caricato: "+n+" giorni nuovi o aggiornati.";showDay();renderRep();
+  }catch(err){m.textContent="Questo file non è un file della Cassa della sera."}
+  e.target.value="";
+});
+
+/* ---------- riepilogo ---------- */
+function sum(keys){
+  const o=all();const r={cin:0,pos:0,by:{},diff:0,diffN:0,n:0,miss:[]};WHO.forEach(w=>r.by[w]=0);
+  const today=key(new Date());const first=Object.keys(o).sort()[0]||today;
+  for(const k of keys){
+    const x=o[k];const dw=fromKey(k).getDay();
+    if(!x){if(dw!==0&&k<=today&&k>=first)r.miss.push(k);continue}
+    if(x.chiuso)continue;
+    r.n++;r.cin+=x.contantiEntrati||0;r.pos+=x.pos||0;
+    for(const u of x.uscite||[])r.by[WHO.includes(u.chi)?u.chi:"Altro"]+=u.importo||0;
+    const d=dayDiff(k);if(d!=null){r.diff+=d;r.diffN++}
+  }
+  return r;
+}
+function dayDiff(k){
+  const x=all()[k];if(!x||x.chiuso||typeof x.cassaFine!=="number")return null;
+  const p=prevCash(k);if(!p)return null;
+  const out=(x.uscite||[]).reduce((a,u)=>a+(u.importo||0),0);
+  return Math.round((x.cassaFine-(p.v+(x.contantiEntrati||0)-out))*100)/100;
+}
+function block(title,r){
+  const out=WHO.reduce((a,w)=>a+r.by[w],0);const mx=Math.max(1,...WHO.map(w=>r.by[w]));
+  return `<h2 style="font-size:22px">${esc(title)}</h2>
+  <div class="grid">
+   <div class="k"><small>Incasso totale</small><b>${eur(r.cin+r.pos)}</b></div>
+   <div class="k"><small>Giorni registrati</small><b>${r.n}</b></div>
+   <div class="k"><small>Contanti</small><b>${eur(r.cin)}</b></div>
+   <div class="k"><small>POS</small><b>${eur(r.pos)}</b></div>
+   <div class="k"><small>Pagato in contanti</small><b>${eur(out)}</b></div>
+   <div class="k"><small>Differenza cassa</small><b class="${r.diff<-0.5?"neg":""}">${r.diffN?eur(r.diff):"–"}</b></div>
+  </div>
+  <div class="bars">${WHO.map(w=>`<div class="bar"><span>${w}</span><i style="width:${r.by[w]/mx*100}%"></i><span>${eur(r.by[w])}</span></div>`).join("")}</div>
+  ${r.miss.length?`<p class="miss">Giorni non registrati (lun-sab): ${r.miss.map(k=>{const d=fromKey(k);return GIORNI[d.getDay()].slice(0,3)+" "+d.getDate()+"/"+(d.getMonth()+1)}).join(", ")}</p>`:""}`;
+}
+let wOff=0,mOff=0;
+function renderRep(){
+  if(!document.body.classList.contains("rep"))return;
+  const now=new Date();
+  const mon=addDays(now,-((now.getDay()+6)%7)+7*wOff);
+  const wk=[...Array(7)].map((_,i)=>key(addDays(mon,i)));
+  $("wk").innerHTML=`<div class="navrow"><button id="wp" aria-label="Settimana prima">◀</button><b>Settimana ${mon.getDate()}/${mon.getMonth()+1} – ${addDays(mon,6).getDate()}/${addDays(mon,6).getMonth()+1}</b><button id="wn" aria-label="Settimana dopo">▶</button></div>`+block("Settimana",sum(wk));
+  const m0=new Date(now.getFullYear(),now.getMonth()+mOff,1);
+  const mk=[];for(let d=new Date(m0);d.getMonth()===m0.getMonth();d=addDays(d,1))mk.push(key(d));
+  $("mo").innerHTML=`<div class="navrow"><button id="mp" aria-label="Mese prima">◀</button><b>${MESI[m0.getMonth()]} ${m0.getFullYear()}</b><button id="mn" aria-label="Mese dopo">▶</button></div>`+block("Mese",sum(mk));
+  const o=all();
+  const rows=mk.filter(k=>o[k]).map(k=>{const x=o[k];const d=fromKey(k);const lab=GIORNI[d.getDay()].slice(0,3)+" "+d.getDate();
+    if(x.chiuso)return `<tr><td>${lab}</td><td colspan="5" style="text-align:left">chiuso</td></tr>`;
+    const by=w=>(x.uscite||[]).filter(u=>(WHO.includes(u.chi)?u.chi:"Altro")===w).reduce((a,u)=>a+u.importo,0);
+    const df=dayDiff(k);
+    return `<tr><td>${lab}</td><td>${eur(x.contantiEntrati||0)}</td><td>${eur(x.pos||0)}</td><td>${eur(WHO.reduce((a,w)=>a+by(w),0))}</td><td>${eur(x.cassaFine||0)}</td><td class="${df!=null&&df<-0.5?"neg":""}">${df==null?"–":eur(df)}</td></tr>`}).join("");
+  $("tbl").innerHTML=`<tr><th>Giorno</th><th>Contanti</th><th>POS</th><th>Pagato</th><th>In cassa</th><th>Diff.</th></tr>`+(rows||`<tr><td colspan="6" style="text-align:left">Nessun dato in questo mese.</td></tr>`);
+  $("wp").onclick=()=>{wOff--;renderRep()};$("wn").onclick=()=>{wOff++;renderRep()};
+  $("mp").onclick=()=>{mOff--;renderRep()};$("mn").onclick=()=>{mOff++;renderRep()};
+}
+function route(){document.body.classList.toggle("rep",location.hash==="#riepilogo");renderRep();scrollTo(0,0)}
+addEventListener("hashchange",route);
+
+/* ---------- avvio ---------- */
+showDay();route();showLast();
+addEventListener("storage",e=>{if(e.key===LS){load();if(!dirty)showDay();renderRep()}});
+if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
