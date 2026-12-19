@@ -1,5 +1,5 @@
 // Tiene l'app disponibile senza internet. Cambiare VERSIONE a ogni aggiornamento dei file.
-const VERSIONE = "cassa-v2";
+const VERSIONE = "cassa-v3";
 const FILE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(FILE)).then(() => self.skipWaiting()));

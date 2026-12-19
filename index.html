@@ -94,6 +94,13 @@ th:first-child,td:first-child{text-align:left}
 
   <label class="closed"><input type="checkbox" id="chiuso"> <span id="chiusoLab">Oggi il negozio è chiuso</span></label>
 
+  <section class="box" id="bperBox" style="display:none;border-color:var(--acc);border-width:5px;background:light-dark(#eef3ff,#14203a)">
+    <h2>📅 Lunedì: saldo del conto BPER</h2>
+    <p class="hint" style="margin:0 0 10px;font-size:20px;color:var(--ink)">Obbligatorio: guarda il saldo sull'app BPER e scrivilo qui.</p>
+    <div class="num"><input id="bper" inputmode="decimal" autocomplete="off" placeholder="0"><span>€</span></div>
+    <p class="hint" id="bperTarget" style="font-size:22px;color:var(--ink)"></p>
+    <div id="bperRes" style="font-size:26px;font-weight:700;padding:12px;border-radius:14px;margin-top:8px;display:none"></div>
+  </section>
   <div id="fields">
   <section class="box">
     <h2>1. Contanti entrati dai clienti</h2>
@@ -131,6 +138,7 @@ th:first-child,td:first-child{text-align:left}
     <p class="hint">Conta tutti i soldi nel cassetto a fine lavoro.</p>
   </section>
   </div>
+
 
   <div id="check" role="status"></div>
   <div id="ask" role="alertdialog" aria-labelledby="askMsg">
@@ -179,6 +187,40 @@ const GIORNI=["domenica","lunedì","martedì","mercoledì","giovedì","venerdì"
 const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
 const nice=d=>GIORNI[d.getDay()]+" "+d.getDate()+" "+MESI[d.getMonth()];
 
+/* Festivi nazionali italiani (negozio chiuso, come la domenica). */
+function pasqua(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return new Date(y,mo-1,da)}
+const FESTE=["01-01","01-06","04-25","05-01","06-02","08-15","11-01","12-08","12-25","12-26"];
+function festivo(d){const md=pad(d.getMonth()+1)+"-"+pad(d.getDate());return FESTE.includes(md)||key(d)===key(addDays(pasqua(d.getFullYear()),1))}
+const chiusoDi=d=>d.getDay()===0||festivo(d);
+
+/* Cifra da NON toccare sul conto BPER, da controllare il lunedì dopo ogni sabato.
+   Chiave = il sabato (AAAA-MM-GG). Per cambiarle basta modificare questa tabella. */
+const DA_NON_TOCCARE={
+  "2026-12-26":300,
+  "2027-01-02":600,
+  "2027-01-09":900,
+  "2027-01-16":1200,
+  "2027-01-23":1500,
+  "2027-01-30":1300, // dopo la rata da 500 € del 30/01
+  "2027-02-06":1600,
+  "2027-02-13":1900,
+  "2027-02-20":2200,
+  "2027-02-27":2478  // rata del 28/02
+};
+/* Giorno del controllo: il lunedì, o il primo giorno aperto della settimana se il lunedì è festivo. */
+function giornoControllo(d){
+  if(chiusoDi(d))return false;
+  const lun=addDays(d,-((d.getDay()+6)%7));
+  for(let x=lun;key(x)<key(d);x=addDays(x,1))if(!chiusoDi(x))return false;
+  return true;
+}
+/* Cifra per la settimana di d: undefined = controllo non ancora iniziato, null = da definire. */
+function cifraSettimana(d){
+  const sab=key(addDays(d,-((d.getDay()+6)%7)-2));const ks=Object.keys(DA_NON_TOCCARE).sort();
+  if(sab<ks[0])return undefined;
+  return sab in DA_NON_TOCCARE?DA_NON_TOCCARE[sab]:null;
+}
+
 let days={}, cur=key(new Date()), pays=[], sel=null, dirty=false;
 const LS="cassaGiorni-v1", LSEND="cassaUltimoInvio";
 function load(){try{days=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){days={}}}
@@ -202,13 +244,27 @@ function showDay(){
   $("pos").value=r&&r.pos!=null?String(r.pos).replace(".",","):"";
   $("cend").value=r&&r.cassaFine!=null?String(r.cassaFine).replace(".",","):"";
   // Domenica il negozio è chiuso: se il giorno non è salvato, la casella parte già spuntata.
-  $("chiuso").checked=r?!!r.chiuso:d.getDay()===0;
+  $("chiuso").checked=r?!!r.chiuso:chiusoDi(d);
   $("chiusoLab").textContent=cur===t?"Oggi il negozio è chiuso":"Il negozio era chiuso "+GIORNI[d.getDay()]+" "+d.getDate();
   pays=r&&Array.isArray(r.uscite)?r.uscite.map(x=>({...x})):[];
   closeForm();drawPays();toggleClosed();check();hideAsk();
   $("status").textContent=r?"Questo giorno è già stato salvato. Puoi correggerlo.":"";
   $("status").className="";dirty=false;
-  if(!r&&d.getDay()===0)$("status").textContent="Domenica il negozio è chiuso: non serve scrivere niente.";
+  if(!r&&chiusoDi(d))$("status").textContent=(d.getDay()===0?"Domenica":"È festa:")+" il negozio è chiuso, non serve scrivere niente.";
+  const ctl=giornoControllo(d)&&cifraSettimana(d)!==undefined;
+  $("bperBox").style.display=ctl?"block":"none";
+  $("bper").value=r&&r.saldoBper!=null?String(r.saldoBper).replace(".",","):"";
+  bperCheck();
+}
+function bperCheck(){
+  const box=$("bperRes");box.style.display="none";
+  if($("bperBox").style.display==="none")return;
+  const c=cifraSettimana(fromKey(cur));
+  $("bperTarget").textContent=c==null?"Cifra da non toccare: da definire con Jonathan.":"Cifra da non toccare questa settimana: "+eur(c);
+  const v=parse($("bper").value);if(c==null||v==null||isNaN(v))return;
+  box.style.display="block";
+  if(v>=c){box.style.background="light-dark(#e3f5e8,#10301b)";box.style.color="var(--ok)";box.textContent="✓ In linea"+(v>c?" ("+eur(v-c)+" in più)":"")}
+  else{box.style.background="light-dark(#fde7ea,#3a1218)";box.style.color="var(--bad)";box.textContent="Indietro di "+eur(c-v)+". Avvisa Jonathan."}
 }
 function toggleClosed(){$("fields").style.display=$("chiuso").checked?"none":"block"}
 function drawPays(){
@@ -235,6 +291,7 @@ $("payAmt").addEventListener("keydown",e=>{if(e.key==="Enter")$("payAdd").click(
 $("pays").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;pays.splice(+b.dataset.i,1);drawPays();check();dirty=true});
 $("chiuso").addEventListener("change",()=>{toggleClosed();check();dirty=true});
 for(const id of["cin","pos","cend"])$(id).addEventListener("input",()=>{check();dirty=true});
+$("bper").addEventListener("input",()=>{bperCheck();dirty=true});
 
 function check(){
   const c=$("check");c.className="";c.textContent="";
@@ -253,6 +310,17 @@ $("prev").addEventListener("click",()=>{cur=key(addDays(fromKey(cur),-1));showDa
 $("next").addEventListener("click",()=>{if(cur<key(new Date())){cur=key(addDays(fromKey(cur),1));showDay()}});
 
 function build(){
+  const r=build0();
+  if($("bperBox").style.display!=="none"){
+    const b=parse($("bper").value),st=$("status");
+    if(b!=null&&isNaN(b)){st.className="bad";st.textContent="Il saldo BPER non è un numero valido.";return null}
+    // Il lunedì, a negozio aperto, il saldo BPER è obbligatorio.
+    if(b==null&&!$("chiuso").checked){st.className="bad";st.textContent=(r?"Manca il saldo BPER (in alto).":st.textContent+" Manca anche il saldo BPER (in alto).");$("bper").focus();return null}
+    if(r&&b!=null)r.saldoBper=b;
+  }
+  return r;
+}
+function build0(){
   const st=$("status");st.className="";st.textContent="";
   if($("chiuso").checked)return {chiuso:true,uscite:[]};
   const cin=parse($("cin").value),pos=parse($("pos").value),cend=parse($("cend").value);
@@ -269,8 +337,8 @@ function doSave(rec){
   else{st.className="bad";st.textContent="Non riesco a salvare sul telefono. Chiama Jonathan."}
   dirty=false;renderRep();showLast();
 }
-/* Giorno lavorativo prima di oggi (salta la domenica). */
-function prevWork(){let d=addDays(new Date(),-1);if(d.getDay()===0)d=addDays(d,-1);return key(d)}
+/* Giorno lavorativo prima di oggi (salta domeniche e festivi). */
+function prevWork(){let d=addDays(new Date(),-1);while(chiusoDi(d))d=addDays(d,-1);return key(d)}
 const short=k=>{const d=fromKey(k);return GIORNI[d.getDay()]+" "+d.getDate()};
 let askYes=null,askNo=null;
 function ask(msg,yes,yesFn,no,noFn){
@@ -293,10 +361,10 @@ $("save").addEventListener("click",()=>{
     return;
   }
   const pw=prevWork(),o=all();
-  if(!rec.chiuso&&fromKey(t).getDay()===0&&o[pw]){
+  if(!rec.chiuso&&chiusoDi(fromKey(t))&&o[pw]){
     // Domenica il negozio è chiuso: numeri scritti oggi sono probabilmente di un altro giorno.
-    ask("Oggi è domenica e il negozio è chiuso. Vuoi davvero salvare questi numeri su domenica "+fromKey(t).getDate()+"?",
-      "Sì, salva domenica "+fromKey(t).getDate(),()=>doSave(rec),
+    ask("Oggi è "+(fromKey(t).getDay()===0?"domenica":"festa")+" e il negozio è chiuso. Vuoi davvero salvare questi numeri su "+short(t)+"?",
+      "Sì, salva "+short(t),()=>doSave(rec),
       "No, ho sbagliato giorno",()=>{const st=$("status");st.className="bad";st.textContent="Non salvato. Scegli il giorno giusto con le frecce ◀ ▶."});
     return;
   }
@@ -320,7 +388,7 @@ function fileDati(){
 function riassunto(){
   const r=days[cur];if(!r||r.chiuso)return "Cassa della sera";
   const out=(r.uscite||[]).reduce((a,u)=>a+u.importo,0);
-  return "Cassa "+fromKey(cur).getDate()+"/"+(fromKey(cur).getMonth()+1)+": contanti "+eur(r.contantiEntrati)+", POS "+eur(r.pos)+", pagato "+eur(out)+", in cassa "+eur(r.cassaFine);
+  return "Cassa "+fromKey(cur).getDate()+"/"+(fromKey(cur).getMonth()+1)+": contanti "+eur(r.contantiEntrati)+", POS "+eur(r.pos)+", pagato "+eur(out)+", in cassa "+eur(r.cassaFine)+(r.saldoBper!=null?", saldo BPER "+eur(r.saldoBper):"");
 }
 async function invia(msgEl){
   const f=fileDati();
@@ -342,7 +410,7 @@ function showLast(){
   // Promemoria: il sabato, dopo aver salvato la cassa di oggi, se oggi non è ancora stato fatto l'invio.
   const oggi=key(new Date()),sab=new Date().getDay()===6;
   const inviatoOggi=t&&key(new Date(t))===oggi;
-  const on=sab&&!!days[oggi]&&!inviatoOggi;
+  const on=sab&&(!!days[oggi]||chiusoDi(new Date()))&&!inviatoOggi;
   $("satMsg").style.display=on?"block":"none";$("send").classList.toggle("hot",on);
   $("lastSend").textContent=t?"Ultimo invio: "+nice(new Date(t)):"Dati mai inviati a Jonathan.";
 }
@@ -370,7 +438,7 @@ function sum(keys){
   const today=key(new Date());const first=Object.keys(o).sort()[0]||today;
   for(const k of keys){
     const x=o[k];const dw=fromKey(k).getDay();
-    if(!x){if(dw!==0&&k<=today&&k>=first)r.miss.push(k);continue}
+    if(!x){if(!chiusoDi(fromKey(k))&&k<=today&&k>=first)r.miss.push(k);continue}
     if(x.chiuso)continue;
     r.n++;r.cin+=x.contantiEntrati||0;r.pos+=x.pos||0;
     for(const u of x.uscite||[])r.by[WHO.includes(u.chi)?u.chi:"Altro"]+=u.importo||0;
@@ -398,13 +466,19 @@ function block(title,r){
   <div class="bars">${WHO.map(w=>`<div class="bar"><span>${w}</span><i style="width:${r.by[w]/mx*100}%"></i><span>${eur(r.by[w])}</span></div>`).join("")}</div>
   ${r.miss.length?`<p class="miss">Giorni non registrati (lun-sab): ${r.miss.map(k=>{const d=fromKey(k);return GIORNI[d.getDay()].slice(0,3)+" "+d.getDate()+"/"+(d.getMonth()+1)}).join(", ")}</p>`:""}`;
 }
+function bperLine(wk){
+  const k=wk.find(k=>all()[k]&&all()[k].saldoBper!=null);if(!k)return "";
+  const v=all()[k].saldoBper,c=cifraSettimana(fromKey(k));
+  const esito=c==null?"":v>=c?" · <b style=\"color:var(--ok)\">in linea</b>":" · <b class=\"neg\">indietro di "+eur(c-v)+"</b>";
+  return `<p style="font-size:18px;margin:12px 0 0">Saldo BPER ${esc(short(k))}: <b>${eur(v)}</b>${c!=null?" (da non toccare "+eur(c)+")":""}${esito}</p>`;
+}
 let wOff=0,mOff=0;
 function renderRep(){
   if(!document.body.classList.contains("rep"))return;
   const now=new Date();
   const mon=addDays(now,-((now.getDay()+6)%7)+7*wOff);
   const wk=[...Array(7)].map((_,i)=>key(addDays(mon,i)));
-  $("wk").innerHTML=`<div class="navrow"><button id="wp" aria-label="Settimana prima">◀</button><b>Settimana ${mon.getDate()}/${mon.getMonth()+1} – ${addDays(mon,6).getDate()}/${addDays(mon,6).getMonth()+1}</b><button id="wn" aria-label="Settimana dopo">▶</button></div>`+block("Settimana",sum(wk));
+  $("wk").innerHTML=`<div class="navrow"><button id="wp" aria-label="Settimana prima">◀</button><b>Settimana ${mon.getDate()}/${mon.getMonth()+1} – ${addDays(mon,6).getDate()}/${addDays(mon,6).getMonth()+1}</b><button id="wn" aria-label="Settimana dopo">▶</button></div>`+block("Settimana",sum(wk))+bperLine(wk);
   const m0=new Date(now.getFullYear(),now.getMonth()+mOff,1);
   const mk=[];for(let d=new Date(m0);d.getMonth()===m0.getMonth();d=addDays(d,1))mk.push(key(d));
   $("mo").innerHTML=`<div class="navrow"><button id="mp" aria-label="Mese prima">◀</button><b>${MESI[m0.getMonth()]} ${m0.getFullYear()}</b><button id="mn" aria-label="Mese dopo">▶</button></div>`+block("Mese",sum(mk));
