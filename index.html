@@ -46,6 +46,12 @@ ul.pays li button{width:56px;height:56px;border:3px solid var(--bad);color:var(-
 #check.ok{background:light-dark(#e3f5e8,#10301b);color:var(--ok)}
 #check.warn{background:light-dark(#fde7ea,#3a1218);color:var(--bad)}
 #save{min-height:90px;font-size:34px}
+#save small{display:block;font-size:22px;font-weight:700}
+#ask{display:none;border:4px solid var(--bad);border-radius:18px;padding:16px;margin:0 0 18px;background:light-dark(#fff4e5,#2e2108)}
+#ask.on{display:block}
+#ask p{font-size:26px;font-weight:700;line-height:1.3;margin:0 0 6px}
+#ask .big{min-height:80px;font-size:26px}
+#ask .ghost{min-height:72px;font-size:24px;font-weight:700}
 #status{font-size:24px;font-weight:700;text-align:center;min-height:36px;margin:14px 0}
 #status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
 .closed{display:flex;align-items:center;gap:14px;font-size:22px;margin:0 0 18px}
@@ -126,6 +132,11 @@ th:first-child,td:first-child{text-align:left}
   </div>
 
   <div id="check" role="status"></div>
+  <div id="ask" role="alertdialog" aria-labelledby="askMsg">
+    <p id="askMsg"></p>
+    <button class="big" id="askYes"></button>
+    <button class="ghost" id="askNo"></button>
+  </div>
   <button class="big" id="save">SALVA</button>
   <div id="status" role="status"></div>
   <button class="ghost" id="send" style="min-height:72px;font-size:26px;font-weight:700">📤 Invia i dati a Jonathan</button>
@@ -182,6 +193,7 @@ function prevCash(k){
 function showDay(){
   const d=fromKey(cur), t=key(new Date());
   $("dayLabel").textContent=(cur===t?"Oggi, ":cur===key(addDays(new Date(),-1))?"Ieri, ":"")+nice(d);
+  $("save").innerHTML="SALVA<small>"+esc(nice(d))+"</small>";
   $("next").disabled=cur>=t;$("next").style.opacity=cur>=t?.3:1;
   const r=all()[cur];
   $("cin").value=r&&r.contantiEntrati!=null?String(r.contantiEntrati).replace(".",","):"";
@@ -189,7 +201,7 @@ function showDay(){
   $("cend").value=r&&r.cassaFine!=null?String(r.cassaFine).replace(".",","):"";
   $("chiuso").checked=!!(r&&r.chiuso);
   pays=r&&Array.isArray(r.uscite)?r.uscite.map(x=>({...x})):[];
-  closeForm();drawPays();toggleClosed();check();
+  closeForm();drawPays();toggleClosed();check();hideAsk();
   $("status").textContent=r?"Questo giorno è già stato salvato. Puoi correggerlo.":"";
   $("status").className="";dirty=false;
 }
@@ -235,22 +247,56 @@ function check(){
 $("prev").addEventListener("click",()=>{cur=key(addDays(fromKey(cur),-1));showDay()});
 $("next").addEventListener("click",()=>{if(cur<key(new Date())){cur=key(addDays(fromKey(cur),1));showDay()}});
 
-$("save").addEventListener("click",async()=>{
-  const st=$("status");st.className="";
-  let rec;
-  if($("chiuso").checked){rec={data:cur,chiuso:true,uscite:[]}}
-  else{
-    const cin=parse($("cin").value),pos=parse($("pos").value),cend=parse($("cend").value);
-    const miss=[];if(cin==null||isNaN(cin))miss.push("1");if(pos==null||isNaN(pos))miss.push("2");if(cend==null||isNaN(cend))miss.push("4");
-    if(miss.length){st.className="bad";st.textContent="Manca il numero "+miss.join(" e ")+". Se è zero scrivi 0.";return}
-    if(sel&&parse($("payAmt").value)){st.className="bad";st.textContent="Hai un pagamento non aggiunto: premi «Aggiungi pagamento».";return}
-    rec={data:cur,chiuso:false,contantiEntrati:cin,pos,uscite:pays,cassaFine:cend};
-  }
-  rec.salvatoIl=new Date().toISOString();
+function build(){
+  const st=$("status");st.className="";st.textContent="";
+  if($("chiuso").checked)return {chiuso:true,uscite:[]};
+  const cin=parse($("cin").value),pos=parse($("pos").value),cend=parse($("cend").value);
+  const miss=[];if(cin==null||isNaN(cin))miss.push("1");if(pos==null||isNaN(pos))miss.push("2");if(cend==null||isNaN(cend))miss.push("4");
+  if(miss.length){st.className="bad";st.textContent="Manca il numero "+miss.join(" e ")+". Se è zero scrivi 0.";return null}
+  if(sel&&parse($("payAmt").value)){st.className="bad";st.textContent="Hai un pagamento non aggiunto: premi «Aggiungi pagamento».";return null}
+  return {chiuso:false,contantiEntrati:cin,pos,uscite:pays,cassaFine:cend};
+}
+function doSave(rec){
+  const st=$("status");
+  rec={data:cur,...rec,salvatoIl:new Date().toISOString()};
   days[cur]=rec;
-  if(store()){st.className="ok";st.textContent="✓ Salvato. Grazie!"}
+  if(store()){st.className="ok";st.textContent="✓ Salvato "+nice(fromKey(cur))+". Grazie!"}
   else{st.className="bad";st.textContent="Non riesco a salvare sul telefono. Chiama Jonathan."}
   dirty=false;renderRep();
+}
+/* Giorno lavorativo prima di oggi (salta la domenica). */
+function prevWork(){let d=addDays(new Date(),-1);if(d.getDay()===0)d=addDays(d,-1);return key(d)}
+const short=k=>{const d=fromKey(k);return GIORNI[d.getDay()]+" "+d.getDate()};
+let askYes=null,askNo=null;
+function ask(msg,yes,yesFn,no,noFn){
+  $("askMsg").textContent=msg;$("askYes").textContent=yes;$("askNo").textContent=no;
+  askYes=yesFn;askNo=noFn;$("ask").classList.add("on");$("save").style.display="none";
+  $("ask").scrollIntoView({block:"center"});$("askYes").focus();
+}
+function hideAsk(){$("ask").classList.remove("on");$("save").style.display="";askYes=askNo=null}
+$("askYes").addEventListener("click",()=>{const f=askYes;hideAsk();f&&f()});
+$("askNo").addEventListener("click",()=>{const f=askNo;hideAsk();f&&f()});
+
+$("save").addEventListener("click",()=>{
+  const rec=build();if(!rec)return;
+  const t=key(new Date());
+  if(cur!==t){
+    // Si sta salvando un giorno passato: chiedere conferma con la data.
+    ask("Stai salvando "+nice(fromKey(cur))+", non oggi. Confermi?",
+      "Sì, salva "+short(cur),()=>doSave(rec),
+      "No, ho sbagliato giorno",()=>{const st=$("status");st.className="bad";st.textContent="Non salvato. Scegli il giorno giusto con le frecce ◀ ▶."});
+    return;
+  }
+  const pw=prevWork(),o=all();
+  const hasOlder=Object.keys(o).some(k=>k<pw);
+  if(!o[pw]&&hasOlder){
+    // Oggi, ma il giorno lavorativo prima non è salvato: forse questi numeri sono di quel giorno.
+    ask(short(pw)+" non è ancora salvato. Questi numeri sono di oggi, "+short(t)+"?",
+      "Sì, sono di oggi "+short(t),()=>doSave(rec),
+      "No, sono di "+short(pw),()=>{cur=pw;doSave(rec);showDay();$("status").className="ok";$("status").textContent="✓ Salvato "+nice(fromKey(pw))+". Grazie!"});
+    return;
+  }
+  doSave(rec);
 });
 
 /* ---------- invio e backup ---------- */
