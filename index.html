@@ -117,6 +117,10 @@ main{padding:10px 12px 40px}
 #entry #save{min-height:76px;font-size:30px;margin-top:4px}
 #entry #save small{font-size:19px}
 #entry #status{font-size:21px;min-height:0;margin:8px 0}
+#entry .who button{min-height:52px}
+#entry .who .largo{min-height:46px;font-size:19px}
+#entry .who .largo:last-child{grid-column:span 3}
+#entry .row .num input{padding:8px 10px}
 /* Uscite dal BPER: chiusa è una sola riga. */
 #entry #outBox{padding:0 12px}
 #outOpen{display:block;width:100%;min-height:50px;padding:0;border:0;background:none;font-size:19px;font-weight:700;color:var(--acc);text-align:left}
@@ -169,18 +173,20 @@ main{padding:10px 12px 40px}
   </section>
 
   <section class="box pay">
-    <h2>3. Contanti dati ai fornitori</h2>
+    <h2>3. Contanti usciti dal cassetto</h2>
     <div class="who" id="who">
       <button data-w="G." aria-pressed="false">G.</button>
       <button data-w="M.R." aria-pressed="false">M.R.</button>
       <button data-w="M." aria-pressed="false">M.</button>
       <button data-w="Altro" aria-pressed="false">Altro</button>
+      <button class="largo" data-w="Per me" aria-pressed="false">Per me</button>
+      <button class="largo" data-w="Versati in banca" aria-pressed="false">Versati in banca</button>
     </div>
     <div id="payForm">
       <p class="hint" id="payWho" style="font-size:22px;color:var(--ink)"></p>
       <div class="num"><input id="payAmt" inputmode="decimal" autocomplete="off" placeholder="0"><span>€</span></div>
       <div id="noteWrap" style="display:none;margin-top:10px"><input id="payNote" autocomplete="off" placeholder="Per cosa? (facoltativo)" style="width:100%;font-family:inherit;font-size:22px;padding:12px;border:3px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink)"></div>
-      <button class="big" id="payAdd">Aggiungi pagamento</button>
+      <button class="big" id="payAdd">Aggiungi</button>
     </div>
     <ul class="pays" id="pays"></ul>
     <div class="tot" id="payTot"></div>
@@ -251,7 +257,7 @@ main{padding:10px 12px 40px}
   <section class="box" id="wk"></section>
   <section class="box" id="mo"></section>
   <section class="box"><h2 style="font-size:22px">Giorni del mese</h2><div class="scroll"><table id="tbl"></table></div></section>
-  <p class="hint">Differenza cassa = contanti contati − (cassa della sera prima + contanti entrati + prelievi messi nel cassetto − pagamenti in contanti). Negativa: mancano soldi o un pagamento non è stato scritto.</p>
+  <p class="hint">Differenza cassa = contanti contati − (cassa della sera prima + contanti entrati + prelievi messi nel cassetto − contanti usciti dal cassetto). Negativa: mancano soldi o un'uscita non è stata scritta.</p>
 </div>
 </main>
 
@@ -260,6 +266,11 @@ main{padding:10px 12px 40px}
 {
 const $=id=>document.getElementById(id);
 const WHO=["G.","M.R.","M.","Altro"];
+/* Escono dal cassetto ma non sono pagamenti a fornitori: totali separati. */
+const NONFORN=["Per me","Versati in banca"];
+const vociDi=u=>WHO.includes(u.chi)||NONFORN.includes(u.chi)?u.chi:"Altro";
+const pagatoForn=l=>somma((l||[]).filter(u=>!NONFORN.includes(u.chi)));
+const uscitoPer=(l,v)=>somma((l||[]).filter(u=>u.chi===v));
 const pad=n=>String(n).padStart(2,"0");
 const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const fromKey=k=>{const[a,b,c]=k.split("-").map(Number);return new Date(a,b-1,c)};
@@ -371,22 +382,22 @@ function toggleClosed(){$("fields").style.display=$("chiuso").checked?"none":"bl
 function drawPays(){
   $("pays").innerHTML=pays.map((p,i)=>`<li><b>${esc(p.chi)}${p.nota?" – "+esc(p.nota):""}</b><span>${eur(p.importo)}</span><button data-i="${i}" aria-label="Togli">✕</button></li>`).join("");
   const s=pays.reduce((a,p)=>a+p.importo,0);
-  $("payTot").textContent=pays.length?"Totale pagato: "+eur(s):"";
+  $("payTot").textContent=pays.length?"Uscito dal cassetto: "+eur(s):"";
 }
 function closeForm(){sel=null;$("payForm").classList.remove("on");document.querySelectorAll("#who button").forEach(b=>b.setAttribute("aria-pressed","false"))}
 $("who").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   if(sel===b.dataset.w){closeForm();return}
   sel=b.dataset.w;document.querySelectorAll("#who button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
-  $("payWho").textContent="Quanto hai dato a "+sel+"?";
+  $("payWho").textContent={"Per me":"Quanto hai preso per te?","Versati in banca":"Quanto hai versato in banca?","Altro":"Quanto hai pagato?"}[sel]||"Quanto hai dato a "+sel+"?";
   $("noteWrap").style.display=sel==="Altro"?"block":"none";
   $("payAmt").value="";$("payNote").value="";$("payForm").classList.add("on");$("payAmt").focus();
 });
 $("payAdd").addEventListener("click",()=>{
   const n=parse($("payAmt").value);
-  if(!n){$("payWho").textContent="Scrivi l'importo dato a "+sel;$("payAmt").focus();return}
+  if(!n){$("payWho").textContent="Scrivi l'importo.";$("payAmt").focus();return}
   const p={chi:sel,importo:n};const nt=$("payNote").value.trim();if(sel==="Altro"&&nt)p.nota=nt.slice(0,60);
-  pays.push(p);closeForm();drawPays();check();dirty=true;
+  pays.push(p);$("status").textContent="";closeForm();drawPays();check();dirty=true;
 });
 $("payAmt").addEventListener("keydown",e=>{if(e.key==="Enter")$("payAdd").click()});
 $("pays").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;pays.splice(+b.dataset.i,1);drawPays();check();dirty=true});
@@ -464,7 +475,7 @@ function build0(){
   const cin=parse($("cin").value),pos=parse($("pos").value),cend=parse($("cend").value);
   const miss=[];if(cin==null||isNaN(cin))miss.push("1");if(pos==null||isNaN(pos))miss.push("2");if(cend==null||isNaN(cend))miss.push("4");
   if(miss.length){st.className="bad";st.textContent="Manca il numero "+miss.join(" e ")+". Se è zero scrivi 0.";return null}
-  if(sel&&parse($("payAmt").value)){st.className="bad";st.textContent="Hai un pagamento non aggiunto: premi «Aggiungi pagamento».";return null}
+  if(sel&&parse($("payAmt").value)){st.className="bad";st.textContent="Al punto 3 hai un importo non aggiunto: premi «Aggiungi».";return null}
   return {chiuso:false,contantiEntrati:cin,pos,uscite:pays,cassaFine:cend};
 }
 function doSave(rec){
@@ -527,8 +538,8 @@ function riassunto(){
   const r=days[cur];if(!r)return "Cassa della sera";
   const ob=usciteBper(r),bp=ob.length?", uscito dal BPER "+eur(somma(ob)):"";
   if(r.chiuso)return bp?"Cassa "+fromKey(cur).getDate()+"/"+(fromKey(cur).getMonth()+1)+": negozio chiuso"+bp:"Cassa della sera";
-  const out=(r.uscite||[]).reduce((a,u)=>a+u.importo,0);
-  return "Cassa "+fromKey(cur).getDate()+"/"+(fromKey(cur).getMonth()+1)+": contanti "+eur(r.contantiEntrati)+", POS "+eur(r.pos)+", pagato "+eur(out)+", in cassa "+eur(r.cassaFine)+(r.saldoBper!=null?", saldo BPER "+eur(r.saldoBper):"")+bp;
+  const out=pagatoForn(r.uscite),pm=uscitoPer(r.uscite,"Per me"),vb=uscitoPer(r.uscite,"Versati in banca");
+  return "Cassa "+fromKey(cur).getDate()+"/"+(fromKey(cur).getMonth()+1)+": contanti "+eur(r.contantiEntrati)+", POS "+eur(r.pos)+", pagato "+eur(out)+(pm?", preso per me "+eur(pm):"")+(vb?", versato in banca "+eur(vb):"")+", in cassa "+eur(r.cassaFine)+(r.saldoBper!=null?", saldo BPER "+eur(r.saldoBper):"")+bp;
 }
 async function invia(msgEl){
   const f=fileDati();
@@ -574,7 +585,7 @@ $("imp").addEventListener("change",async e=>{
 
 /* ---------- riepilogo ---------- */
 function sum(keys){
-  const o=all();const r={cin:0,pos:0,by:{},diff:0,diffN:0,n:0,miss:[],bper:[]};WHO.forEach(w=>r.by[w]=0);
+  const o=all();const r={cin:0,pos:0,by:{},diff:0,diffN:0,n:0,miss:[],bper:[]};[...WHO,...NONFORN].forEach(w=>r.by[w]=0);
   const today=key(new Date());const first=Object.keys(o).sort()[0]||today;
   for(const k of keys){
     const x=o[k];const dw=fromKey(k).getDay();
@@ -582,7 +593,7 @@ function sum(keys){
     for(const u of usciteBper(x))r.bper.push({k,...u});
     if(x.chiuso)continue;
     r.n++;r.cin+=x.contantiEntrati||0;r.pos+=x.pos||0;
-    for(const u of x.uscite||[])r.by[WHO.includes(u.chi)?u.chi:"Altro"]+=u.importo||0;
+    for(const u of x.uscite||[])r.by[vociDi(u)]+=u.importo||0;
     const d=dayDiff(k);if(d!=null){r.diff+=d;r.diffN++}
   }
   return r;
@@ -600,7 +611,9 @@ function block(title,r){
    <div class="k"><small>Giorni registrati</small><b>${r.n}</b></div>
    <div class="k"><small>Contanti</small><b>${eur(r.cin)}</b></div>
    <div class="k"><small>POS</small><b>${eur(r.pos)}</b></div>
-   <div class="k"><small>Pagato in contanti</small><b>${eur(out)}</b></div>
+   <div class="k"><small>Pagato a fornitori in contanti</small><b>${eur(out)}</b></div>
+   <div class="k"><small>Contanti presi per me</small><b>${eur(r.by["Per me"])}</b></div>
+   <div class="k"><small>Contanti versati in banca</small><b>${eur(r.by["Versati in banca"])}</b></div>
    <div class="k"><small>Differenza cassa</small><b class="${r.diff<-0.5?"neg":""}">${r.diffN?eur(r.diff):"–"}</b></div>
   </div>
   <div class="bars">${WHO.map(w=>`<div class="bar"><span>${w}</span><i style="width:${r.by[w]/mx*100}%"></i><span>${eur(r.by[w])}</span></div>`).join("")}</div>
@@ -636,11 +649,10 @@ function renderRep(){
   const o=all();
   const rows=mk.filter(k=>o[k]).map(k=>{const x=o[k];const d=fromKey(k);const lab=GIORNI[d.getDay()].slice(0,3)+" "+d.getDate();
     const bp=`<td>${usciteBper(x).length?eur(somma(usciteBper(x))):"–"}</td>`;
-    if(x.chiuso)return `<tr><td>${lab}</td><td colspan="5" style="text-align:left">chiuso</td>${bp}</tr>`;
-    const by=w=>(x.uscite||[]).filter(u=>(WHO.includes(u.chi)?u.chi:"Altro")===w).reduce((a,u)=>a+u.importo,0);
+    if(x.chiuso)return `<tr><td>${lab}</td><td colspan="7" style="text-align:left">chiuso</td>${bp}</tr>`;
     const df=dayDiff(k);
-    return `<tr><td>${lab}</td><td>${eur(x.contantiEntrati||0)}</td><td>${eur(x.pos||0)}</td><td>${eur(WHO.reduce((a,w)=>a+by(w),0))}</td><td>${eur(x.cassaFine||0)}</td><td class="${df!=null&&df<-0.5?"neg":""}">${df==null?"–":eur(df)}</td>${bp}</tr>`}).join("");
-  $("tbl").innerHTML=`<tr><th>Giorno</th><th>Contanti</th><th>POS</th><th>Pagato</th><th>In cassa</th><th>Diff.</th><th>Uscito BPER</th></tr>`+(rows||`<tr><td colspan="7" style="text-align:left">Nessun dato in questo mese.</td></tr>`);
+    return `<tr><td>${lab}</td><td>${eur(x.contantiEntrati||0)}</td><td>${eur(x.pos||0)}</td><td>${eur(pagatoForn(x.uscite))}</td>${NONFORN.map(v=>`<td>${uscitoPer(x.uscite,v)?eur(uscitoPer(x.uscite,v)):"–"}</td>`).join("")}<td>${eur(x.cassaFine||0)}</td><td class="${df!=null&&df<-0.5?"neg":""}">${df==null?"–":eur(df)}</td>${bp}</tr>`}).join("");
+  $("tbl").innerHTML=`<tr><th>Giorno</th><th>Contanti</th><th>POS</th><th>Pagato</th><th>Per me</th><th>In banca</th><th>In cassa</th><th>Diff.</th><th>Uscito BPER</th></tr>`+(rows||`<tr><td colspan="9" style="text-align:left">Nessun dato in questo mese.</td></tr>`);
   $("wp").onclick=()=>{wOff--;renderRep()};$("wn").onclick=()=>{wOff++;renderRep()};
   $("mp").onclick=()=>{mOff--;renderRep()};$("mn").onclick=()=>{mOff++;renderRep()};
 }
